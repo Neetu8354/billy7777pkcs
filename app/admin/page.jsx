@@ -888,8 +888,8 @@ function Console() {
                   </div>
                 </div>
               )}
-              <input ref={imgRef} type="file" accept="image/*" hidden onChange={(e) => { const files = e.target.files; e.target.value = ""; if (files?.length) onMediaFiles(files); }} />
-              <input ref={vidRef} type="file" accept="video/*" hidden onChange={(e) => { const files = e.target.files; e.target.value = ""; if (files?.length) onMediaFiles(files); }} />
+              <input ref={imgRef} type="file" accept="image/*" hidden onChange={(e) => { if (e.target.files?.length) onMediaFiles(e.target.files); e.target.value = ""; }} />
+              <input ref={vidRef} type="file" accept="video/*" hidden onChange={(e) => { if (e.target.files?.length) onMediaFiles(e.target.files); e.target.value = ""; }} />
             </div>
           )}
         </section>
