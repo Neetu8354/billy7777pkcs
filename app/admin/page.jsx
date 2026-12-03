@@ -607,8 +607,10 @@ function Console() {
 
   const markUnread = async (e, u) => {
     e.stopPropagation();
+    const prev = u.unread || 0;
+    setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, unread: Math.max(1, prev) } : x)));
     const r = await api("/api/admin/unread", { method: "POST", body: { userId: u.id } });
-    if (r.data?.success) setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, unread: Math.max(1, x.unread || 0) } : x)));
+    if (!r.data?.success) setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, unread: prev } : x)));
   };
 
   const toggleBlock = async () => {
