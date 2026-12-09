@@ -206,17 +206,36 @@ export function StickerPicker({ onPick }) {
 }
 
 /* ---------- drag & drop / paste media ---------- */
-export const MEDIA_LIMITS = { image: 5 * 1024 * 1024, video: 50 * 1024 * 1024 };
+export const MEDIA_LIMITS = { image: 5 * 1024 * 1024, video: 50 * 1024 * 1024, doc: 20 * 1024 * 1024 };
 
-/* FileList -> { items:[{kind,file}], error } — skips non image/video and
+const DOC_TYPES = new Set([
+  "application/pdf", "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/plain", "text/csv",
+]);
+const DOC_EXT = /\.(pdf|docx?|xlsx?|pptx?|txt|csv)$/i;
+
+const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+
+/* FileList -> { items:[{kind,file}], error } — skips unsupported and
    oversize files, collecting a ready-to-show error string */
 export function splitMedia(files) {
   const items = [];
   let error = null;
   for (const f of Array.from(files || [])) {
-    const kind = f.type?.startsWith("image/") ? "image" : f.type?.startsWith("video/") ? "video" : null;
-    if (!kind) { error = "Only images or videos can be sent"; continue; }
-    if (f.size > MEDIA_LIMITS[kind]) { error = kind === "image" ? "Image > 5MB" : "Video > 50MB"; continue; }
+    const kind = f.type?.startsWith("image/") ? "image"
+      : f.type?.startsWith("video/") ? "video"
+      : DOC_TYPES.has(f.type) || DOC_EXT.test(f.name || "") ? "doc"
+      : null;
+    if (!kind) { error = "Only images, videos or documents can be sent"; continue; }
+    if (f.size > MEDIA_LIMITS[kind]) {
+      error = kind === "image" ? "Image > 5MB" : kind === "video" ? "Video > 50MB" : "Document > 20MB";
+      continue;
+    }
     items.push({ kind, file: f });
   }
   return { items, error };
@@ -282,7 +301,7 @@ export function DropOverlay() {
         color: "#fff", background: "rgba(0,0,0,.55)",
       }}>
         <i className="fas fa-images" style={{ fontSize: 44, display: "block", marginBottom: 12 }} />
-        <div style={{ fontSize: 18, fontWeight: 700 }}>Drop images or videos to send</div>
+        <div style={{ fontSize: 18, fontWeight: 700 }}>Drop images, videos or files to send</div>
         <div style={{ fontSize: 13, opacity: 0.8, marginTop: 6 }}>Preview opens before sending</div>
       </div>
     </div>
@@ -310,6 +329,17 @@ export function MediaComposer({ kind, file, onSend, onCancel, sending }) {
       <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: "90vw", maxHeight: "60vh" }}>
         {kind === "video" ? (
           <video src={url} controls playsInline style={{ maxWidth: "100%", maxHeight: "55vh", borderRadius: 8 }} />
+        ) : kind === "doc" ? (
+          <div style={{
+            background: "#233138", borderRadius: 12, padding: "20px 24px",
+            display: "flex", alignItems: "center", gap: 14, maxWidth: 420, color: "#fff",
+          }}>
+            <i className={`fas ${/\.pdf$/i.test(file.name || "") ? "fa-file-pdf" : "fa-file"}`} style={{ fontSize: 36, color: "#ff6b4a", flexShrink: 0 }} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 15, wordBreak: "break-all" }}>{file.name}</div>
+              <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>{fmtSize(file.size)}</div>
+            </div>
+          </div>
         ) : (
           <img src={url} alt="" style={{ maxWidth: "100%", maxHeight: "55vh", borderRadius: 8 }} />
         )}
@@ -347,6 +377,37 @@ export function MediaComposer({ kind, file, onSend, onCancel, sending }) {
         </button>
       </div>
     </div>
+  );
+}
+
+/* ---------- document bubble ---------- */
+export function DocMsg({ src, name }) {
+  const fname = name || (src || "").split("/").pop() || "Document";
+  const ext = (fname.includes(".") ? fname.split(".").pop() : "file").toUpperCase();
+  return (
+    <a
+      href={src}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      style={{
+        display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderRadius: 10,
+        background: "rgba(127,127,127,.14)", textDecoration: "none", color: "inherit",
+        minWidth: 200, maxWidth: 280, margin: "2px 0",
+      }}
+    >
+      <span style={{
+        width: 38, height: 38, borderRadius: 8, background: "#ff5a2e", color: "#fff",
+        display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, flexShrink: 0,
+      }}>
+        <i className={`fas ${ext === "PDF" ? "fa-file-pdf" : "fa-file"}`} />
+      </span>
+      <span style={{ minWidth: 0, flex: 1 }}>
+        <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{fname}</span>
+        <span style={{ display: "block", fontSize: 11.5, opacity: 0.65, marginTop: 2 }}>{ext} · Tap to open</span>
+      </span>
+      <i className="fas fa-arrow-up-right-from-square" style={{ fontSize: 12, opacity: 0.5, flexShrink: 0 }} />
+    </a>
   );
 }
 
