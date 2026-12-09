@@ -913,7 +913,7 @@ function Console() {
               )}
               <input ref={imgRef} type="file" accept="image/*" hidden onChange={(e) => { if (e.target.files?.length) onMediaFiles(e.target.files); e.target.value = ""; }} />
               <input ref={vidRef} type="file" accept="video/*" hidden onChange={(e) => { if (e.target.files?.length) onMediaFiles(e.target.files); e.target.value = ""; }} />
-              <input ref={docRef} type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" hidden onChange={(e) => { if (e.target.files?.length) onMediaFiles(e.target.files); e.target.value = ""; }} />
+              <input ref={docRef} type="file" accept="*/*" hidden onChange={(e) => { if (e.target.files?.length) onMediaFiles(e.target.files); e.target.value = ""; }} />
             </div>
           )}
         </section>

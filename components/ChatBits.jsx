@@ -208,30 +208,18 @@ export function StickerPicker({ onPick }) {
 /* ---------- drag & drop / paste media ---------- */
 export const MEDIA_LIMITS = { image: 5 * 1024 * 1024, video: 50 * 1024 * 1024, doc: 20 * 1024 * 1024 };
 
-const DOC_TYPES = new Set([
-  "application/pdf", "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.ms-powerpoint",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  "text/plain", "text/csv",
-]);
-const DOC_EXT = /\.(pdf|docx?|xlsx?|pptx?|txt|csv)$/i;
-
 const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
 
-/* FileList -> { items:[{kind,file}], error } — skips unsupported and
-   oversize files, collecting a ready-to-show error string */
+/* FileList -> { items:[{kind,file}], error } — anything that isn't an image
+   or video goes through as a document (WhatsApp-style), so odd/empty MIME
+   reports and any extension (pdf, csv, zip, apk…) all work */
 export function splitMedia(files) {
   const items = [];
   let error = null;
   for (const f of Array.from(files || [])) {
     const kind = f.type?.startsWith("image/") ? "image"
       : f.type?.startsWith("video/") ? "video"
-      : DOC_TYPES.has(f.type) || DOC_EXT.test(f.name || "") ? "doc"
-      : null;
-    if (!kind) { error = "Only images, videos or documents can be sent"; continue; }
+      : "doc";
     if (f.size > MEDIA_LIMITS[kind]) {
       error = kind === "image" ? "Image > 5MB" : kind === "video" ? "Video > 50MB" : "Document > 20MB";
       continue;
