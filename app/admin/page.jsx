@@ -534,10 +534,8 @@ function Console() {
   const { dragging, dropProps } = useFileDrop(onMediaFiles);
 
   /* XHR upload so the progress bar can track it; reply_to rides along when set */
-  const uploadMedia = (kind, file, caption) => {
-    const uid = selRef.current;
-    if (!file || !uid) return;
-    setUpload({ label: kind === "audio" ? "Sending voice…" : "Uploading…", pct: 0 });
+  /* multipart through this server — fallback for local storage mode */
+  const sendMediaMultipart = (kind, file, caption, uid, finish) => {
     const fd = new FormData();
     fd.append("kind", kind);
     fd.append("file", file);
@@ -552,11 +550,8 @@ function Console() {
     xhr.onload = () => {
       try {
         const d = JSON.parse(xhr.responseText);
-        if (d?.success) {
-          setReplyTo(null);
-          sfx.msgOut();
-          setTimeout(() => { const el = mainRef.current; if (el) el.scrollTop = el.scrollHeight; }, 40);
-        } else showToast(d?.error || "Upload failed", "error");
+        if (d?.success) finish();
+        else showToast(d?.error || "Upload failed", "error");
       } catch {
         showToast("Upload failed", "error");
       }
@@ -564,6 +559,63 @@ function Console() {
     };
     xhr.onerror = () => { setUpload(null); showToast("Upload failed", "error"); };
     xhr.send(fd);
+  };
+
+  /* signed direct upload — the file goes browser -> Supabase Storage, so its
+     bytes never pass through this server (dodges host request-body caps like
+     Vercel's ~4.5MB, which is what made big videos fail) */
+  const sendMediaSigned = (sign, kind, file, caption, uid, finish) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", sign.signedUrl);
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.setRequestHeader("x-upsert", "true");
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) setUpload((u) => u && { ...u, pct: Math.round((e.loaded / e.total) * 96) });
+    };
+    xhr.onload = async () => {
+      if (xhr.status < 200 || xhr.status > 299) {
+        setUpload(null);
+        showToast("Upload failed", "error");
+        return;
+      }
+      setUpload((u) => u && { ...u, pct: 97 });
+      const fd = new FormData();
+      fd.append("kind", kind);
+      fd.append("stored_name", sign.name);
+      fd.append("caption", caption || "");
+      fd.append("userId", String(uid));
+      if (kind === "doc") fd.append("doc_name", file.name || "document");
+      if (replyTo) fd.append("reply_to", JSON.stringify(replyTo.id));
+      try {
+        const r = await fetch("/api/admin/send-media", { method: "POST", body: fd });
+        const d = await r.json();
+        if (d?.success) finish();
+        else showToast(d?.error || "Upload failed", "error");
+      } catch {
+        showToast("Upload failed", "error");
+      }
+      setTimeout(() => setUpload(null), 300);
+    };
+    xhr.onerror = () => { setUpload(null); showToast("Upload failed", "error"); };
+    xhr.send(file);
+  };
+
+  const uploadMedia = async (kind, file, caption) => {
+    const uid = selRef.current;
+    if (!file || !uid) return;
+    setUpload({ label: kind === "audio" ? "Sending voice…" : "Uploading…", pct: 0 });
+    const finish = () => {
+      setReplyTo(null);
+      sfx.msgOut();
+      setTimeout(() => { const el = mainRef.current; if (el) el.scrollTop = el.scrollHeight; }, 40);
+    };
+    const sign = await fetch("/api/storage/sign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, mime: file.type, name: file.name, size: file.size }),
+    }).then((r) => r.json()).catch(() => null);
+    if (sign?.success && sign.signedUrl) sendMediaSigned(sign, kind, file, caption, uid, finish);
+    else sendMediaMultipart(kind, file, caption, uid, finish);
   };
 
   const sendSticker = async (kind, value) => {
