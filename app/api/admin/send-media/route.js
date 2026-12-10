@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { isAdmin, getAdmin, adminCanAccess, getUserById, addMessage, emit, userCh, ADMIN_CH, userOnline, emitToAdmins } from "@/lib/db";
 import { storeUpload } from "@/lib/media";
 import { remote, remoteOn } from "@/lib/remote";
+import { b2On, b2PublicUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -37,11 +38,19 @@ export async function POST(req) {
   let url = null;
   if (storedName) {
     /* file was PUT straight to storage via /api/storage/sign — only accept the
-       hex-name shape this server generates, and derive the URL server-side */
-    if (!remoteOn || !/^[\da-f]{24}\.[a-z0-9]{1,10}$/i.test(storedName)) {
-      return Response.json({ success: false, error: "Bad file ref" }, { status: 400 });
+       name shapes this server generates, and derive the URL server-side */
+    const provider = String(fd.get("provider") || "");
+    if (provider === "b2") {
+      if (!b2On || !/^[\w-]+\/[\da-f]{24}\.[a-z0-9]{1,10}$/i.test(storedName)) {
+        return Response.json({ success: false, error: "Bad file ref" }, { status: 400 });
+      }
+      url = b2PublicUrl(storedName);
+    } else {
+      if (!remoteOn || !/^[\da-f]{24}\.[a-z0-9]{1,10}$/i.test(storedName)) {
+        return Response.json({ success: false, error: "Bad file ref" }, { status: 400 });
+      }
+      url = await remote.publicUrl(storedName);
     }
-    url = await remote.publicUrl(storedName);
   } else {
     if (file.size > (LIMITS[kind] || LIMITS.image)) {
       return Response.json({ success: false, error: "File too large" }, { status: 400 });

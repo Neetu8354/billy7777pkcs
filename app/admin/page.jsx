@@ -568,7 +568,7 @@ function Console() {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", sign.signedUrl);
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
-    xhr.setRequestHeader("x-upsert", "true");
+    if (sign.provider !== "b2") xhr.setRequestHeader("x-upsert", "true");
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) setUpload((u) => u && { ...u, pct: Math.round((e.loaded / e.total) * 96) });
     };
@@ -582,6 +582,7 @@ function Console() {
       const fd = new FormData();
       fd.append("kind", kind);
       fd.append("stored_name", sign.name);
+      if (sign.provider) fd.append("provider", sign.provider);
       fd.append("caption", caption || "");
       fd.append("userId", String(uid));
       if (kind === "doc") fd.append("doc_name", file.name || "document");

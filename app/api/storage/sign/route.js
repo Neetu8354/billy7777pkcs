@@ -2,6 +2,7 @@ import path from "path";
 import crypto from "crypto";
 import { isAdmin, getUser } from "@/lib/db";
 import { remote, remoteOn } from "@/lib/remote";
+import { b2On, b2SignUpload, VIDEO_LIMIT_B2 } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -32,10 +33,20 @@ export async function POST(req) {
   const kind = String(b.kind || "");
   const limit = LIMITS[kind];
   if (!limit) return Response.json({ success: false, error: "Bad kind" }, { status: 400 });
-  if (Number(b.size) > limit) return Response.json({ success: false, error: "File too large" }, { status: 400 });
-  if (!remoteOn) return Response.json({ success: true, local: true });
+  /* videos get B2's bigger ceiling when configured; everything else keeps
+     its normal cap */
+  const effLimit = kind === "video" && b2On ? VIDEO_LIMIT_B2 : limit;
+  if (Number(b.size) > effLimit) return Response.json({ success: false, error: "File too large" }, { status: 400 });
+  if (!remoteOn && !(kind === "video" && b2On)) return Response.json({ success: true, local: true });
   const mime = String(b.mime || "");
   const ext = EXT[mime] || path.extname(String(b.name || "")).toLowerCase() || ".bin";
+  /* videos -> B2 presigned PUT (kind=video only; images/audio/docs stay on
+     Supabase so their existing flow is untouched) */
+  if (kind === "video" && b2On) {
+    const b2 = b2SignUpload(crypto.randomBytes(12).toString("hex") + ext, mime || "application/octet-stream");
+    if (!b2) return Response.json({ success: false, error: "Sign failed" }, { status: 500 });
+    return Response.json({ success: true, provider: "b2", signedUrl: b2.signedUrl, name: b2.name });
+  }
   const name = crypto.randomBytes(12).toString("hex") + ext;
   const signed = await remote.signUpload(name);
   if (!signed?.signedUrl) return Response.json({ success: false, error: "Sign failed" }, { status: 500 });

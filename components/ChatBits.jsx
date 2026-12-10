@@ -206,7 +206,7 @@ export function StickerPicker({ onPick }) {
 }
 
 /* ---------- drag & drop / paste media ---------- */
-export const MEDIA_LIMITS = { image: 5 * 1024 * 1024, video: 50 * 1024 * 1024, doc: 20 * 1024 * 1024 };
+export const MEDIA_LIMITS = { image: 5 * 1024 * 1024, video: 200 * 1024 * 1024, doc: 20 * 1024 * 1024 };
 
 const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
 
@@ -221,7 +221,7 @@ export function splitMedia(files) {
       : f.type?.startsWith("video/") ? "video"
       : "doc";
     if (f.size > MEDIA_LIMITS[kind]) {
-      error = kind === "image" ? "Image > 5MB" : kind === "video" ? "Video > 50MB" : "Document > 20MB";
+      error = kind === "image" ? "Image > 5MB" : kind === "video" ? "Video > 200MB" : "Document > 20MB";
       continue;
     }
     items.push({ kind, file: f });
